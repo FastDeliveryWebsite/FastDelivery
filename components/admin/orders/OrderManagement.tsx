@@ -65,6 +65,33 @@ const STATUS_OPTIONS: Array<AdminOrder["status"]> = [
   "Cancelled",
 ];
 
+const cleanProductName = (name: string): string => {
+  if (!name) return "";
+  return name
+    .replace(/\s*\(\s*pack\s+of\s+[^)]+\)/gi, "")
+    .replace(/\s*-\s*pack\s+of\s+[^,\-]+/gi, "")
+    .replace(/\s*pack\s+of\s+\d+/gi, "")
+    .trim();
+};
+
+const getOrderProductSummary = (items: OrderItem[]): string => {
+  if (!items || !Array.isArray(items) || items.length === 0) {
+    return "Custom Order";
+  }
+  if (items.length === 1) {
+    const item = items[0];
+    const name = cleanProductName(item.name || "Product");
+    const qtyStr = item.quantity > 1 ? ` (x${item.quantity})` : "";
+    return `${name}${qtyStr}`;
+  }
+  const first = cleanProductName(items[0].name || "Item 1");
+  if (items.length === 2) {
+    const second = cleanProductName(items[1].name || "Item 2");
+    return `${first}, ${second}`;
+  }
+  return `${first} (+${items.length - 1} more)`;
+};
+
 export const OrderManagement: React.FC = () => {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -352,12 +379,32 @@ export const OrderManagement: React.FC = () => {
                 key={order.id}
                 className="bg-white rounded-3xl border border-gray-200/90 shadow-xs overflow-hidden transition-all hover:border-gray-300"
               >
-                {/* Order Header (Always visible - contains Order ID, status, customer info summary, and dropdown toggle button) */}
+                {/* Order Header (Always visible - contains Product Name, Order ID, status, customer info summary, and dropdown toggle button) */}
                 <div className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 bg-gray-50/40">
                   <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-                    <span className="text-base sm:text-lg font-black text-gray-950">
-                      Order #{order.order_number || order.id}
+                    {/* Primary Title: Product Thumbnail + Ordered Product Name */}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {order.items && order.items.length > 0 && order.items[0].image && (
+                        <div className="relative w-8 h-8 rounded-lg overflow-hidden bg-white shrink-0 border border-gray-200 shadow-xs hidden xs:block">
+                          <Image
+                            src={order.items[0].image}
+                            alt={order.items[0].name || "Product"}
+                            fill
+                            unoptimized
+                            className="object-cover"
+                          />
+                        </div>
+                      )}
+                      <span className="text-base sm:text-lg font-black text-gray-950 tracking-tight">
+                        {getOrderProductSummary(order.items)}
+                      </span>
+                    </div>
+
+                    {/* Order ID Badge */}
+                    <span className="text-xs font-bold text-gray-600 bg-gray-100 border border-gray-200 px-2.5 py-0.5 rounded-md whitespace-nowrap">
+                      #{order.order_number || order.id}
                     </span>
+
                     <span
                       className={`text-xs font-bold px-3 py-1 rounded-full border ${getStatusBadge(
                         order.status
@@ -539,7 +586,7 @@ export const OrderManagement: React.FC = () => {
                                     />
                                   </div>
                                   <div className="min-w-0">
-                                    <p className="font-bold text-gray-900 truncate">{item.name}</p>
+                                    <p className="font-bold text-gray-900 truncate">{cleanProductName(item.name)}</p>
                                     <p className="text-[11px] text-gray-500">
                                       {item.weight} &bull; Qty: {item.quantity}
                                     </p>

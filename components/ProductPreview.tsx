@@ -32,50 +32,143 @@ export const ProductPreview: React.FC = () => {
   const [isLoading, setIsLoading] = useState(!product);
   const [justAdded, setJustAdded] = useState(false);
   const [quantity, setQuantity] = useState(1);
+  const [allStoreProducts, setAllStoreProducts] = useState<Product[]>(ALL_PRODUCTS);
 
-  // Fetch product from database if not found in mock array
+  // Fetch product from database by ID
   useEffect(() => {
-    const foundLocal = ALL_PRODUCTS.find((p) => p.id === productId);
-    if (foundLocal) {
-      setProduct(foundLocal);
-      setIsLoading(false);
-      return;
-    }
+    let isMounted = true;
 
-    const fetchDbProduct = async () => {
+    const fetchProduct = async () => {
       try {
-        const res = await fetch("/api/admin/products");
-        const data = await res.json();
-        if (data.success && Array.isArray(data.products)) {
-          const matched = data.products.find((p: any) => p.id === productId);
-          if (matched) {
+        const res = await fetch(`/api/products/${productId}`, {
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (isMounted && data.success && data.product) {
+            const dbProd = data.product;
             setProduct({
-              id: matched.id,
-              name: matched.name,
-              weight: matched.weight || "1 Unit",
-              price: Number(matched.price),
-              originalPrice: matched.original_price ? Number(matched.original_price) : undefined,
-              image: matched.image || "/placeholder.png",
-              category: matched.category_name || "General",
+              id: dbProd.id,
+              name: dbProd.name,
+              weight: dbProd.weight || "1 Unit",
+              price: Number(dbProd.price),
+              originalPrice: dbProd.original_price ? Number(dbProd.original_price) : undefined,
+              image: dbProd.image || "/placeholder.png",
+              category: dbProd.category_name || "General",
               inStock: true,
-              specifications: Array.isArray(matched.specifications)
-                ? matched.specifications.reduce((acc: any, curr: any) => {
-                  if (curr?.label) acc[curr.label] = curr.value;
-                  return acc;
-                }, {})
-                : matched.specifications,
+              specifications: dbProd.specifications || undefined,
+              description: dbProd.description || undefined,
             });
+            setIsLoading(false);
+            return;
           }
         }
       } catch (err) {
         console.warn("Could not fetch product from API:", err);
-      } finally {
+      }
+
+      // Fallback to local ALL_PRODUCTS if not found in DB
+      if (isMounted) {
+        const foundLocal = ALL_PRODUCTS.find((p) => p.id === productId);
+        if (foundLocal) {
+          setProduct(foundLocal);
+        }
         setIsLoading(false);
       }
     };
 
-    fetchDbProduct();
+    fetchProduct();
+
+    return () => {
+      isMounted = false;
+    };
   }, [productId]);
+
+  // Fetch all store products for "Similar Products"
+  useEffect(() => {
+    const fetchAllProducts = async () => {
+      try {
+        const res = await fetch("/api/products", { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && Array.isArray(data.products) && data.products.length > 0) {
+            const mapped: Product[] = data.products.map((p: any) => ({
+              id: p.id,
+              name: p.name,
+              weight: p.weight || "1 Unit",
+              price: Number(p.price),
+              originalPrice: p.original_price ? Number(p.original_price) : undefined,
+              image: p.image || "/placeholder.png",
+              category: p.category_name || "General",
+              inStock: true,
+              specifications: p.specifications,
+              description: p.description,
+            }));
+            setAllStoreProducts(mapped);
+          }
+        }
+      } catch {
+        // Fallback remains ALL_PRODUCTS
+      }
+    };
+    fetchAllProducts();
+  }, []);
+
+  // Normalize dynamic specifications (handles array of {label, value} or key-value object)
+  const dynamicSpecs: { label: string; value: string }[] = React.useMemo(() => {
+    if (!product?.specifications) return [];
+    if (Array.isArray(product.specifications)) {
+      return product.specifications
+        .filter((s: any) => s && (s.label || s.key) && s.value)
+        .map((s: any) => ({
+          label: String(s.label || s.key).trim(),
+          value: String(s.value).trim(),
+        }));
+    }
+    if (typeof product.specifications === "object") {
+      return Object.entries(product.specifications)
+        .filter(([label, value]) => label && value)
+        .map(([label, value]) => ({
+          label: String(label).trim(),
+          value: String(value).trim(),
+        }));
+    }
+    return [];
+  }, [product?.specifications]);
+
+  // Similar Products (down 4 to 5 products)
+  const similarProducts = React.useMemo(() => {
+    if (!product) return [];
+    return allStoreProducts
+      .filter(
+        (p) => p.id !== product.id && p.category.toLowerCase() === product.category.toLowerCase()
+      )
+      .slice(0, 5);
+  }, [allStoreProducts, product]);
+
+  const fallbackProducts = React.useMemo(() => {
+    if (!product) return allStoreProducts.slice(0, 5);
+    return similarProducts.length >= 4
+      ? similarProducts
+      : allStoreProducts.filter((p) => p.id !== product.id).slice(0, 5);
+  }, [similarProducts, allStoreProducts, product]);
+
+  const discountPercent = product?.originalPrice
+    ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
+    : 0;
+
+  const quantityInCart = product ? cart.cartItemsMap[product.id] || 0 : 0;
+
+  const handleAddToCart = () => {
+    if (!product) return;
+    for (let i = 0; i < quantity; i++) {
+      cart.addToCart(product);
+    }
+    setJustAdded(true);
+    setTimeout(() => {
+      setJustAdded(false);
+    }, 1500);
+  };
 
   if (isLoading) {
     return (
@@ -105,32 +198,6 @@ export const ProductPreview: React.FC = () => {
       </div>
     );
   }
-
-  // Similar Products (down 4 to 5 products)
-  const similarProducts = ALL_PRODUCTS.filter(
-    (p) => p.id !== product.id && p.category === product.category
-  ).slice(0, 5);
-
-  const fallbackProducts =
-    similarProducts.length >= 4
-      ? similarProducts
-      : ALL_PRODUCTS.filter((p) => p.id !== product.id).slice(0, 5);
-
-  const discountPercent = product.originalPrice
-    ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
-    : 0;
-
-  const quantityInCart = cart.cartItemsMap[product.id] || 0;
-
-  const handleAddToCart = () => {
-    for (let i = 0; i < quantity; i++) {
-      cart.addToCart(product);
-    }
-    setJustAdded(true);
-    setTimeout(() => {
-      setJustAdded(false);
-    }, 1500);
-  };
 
   return (
     <div className="py-6 sm:py-10 bg-gray-50/50">
@@ -308,6 +375,21 @@ export const ProductPreview: React.FC = () => {
                     <span className="text-gray-500 font-semibold block text-[11px]">Delivery Time</span>
                     <span className="font-bold text-gray-900">15 – 30 Minutes</span>
                   </div>
+
+                  {/* Dynamic Custom Specifications added from Admin */}
+                  {dynamicSpecs.map((spec, idx) => (
+                    <div
+                      key={`spec-${idx}`}
+                      className="p-3 rounded-xl bg-gray-50 border border-gray-100 col-span-2 sm:col-span-1"
+                    >
+                      <span className="text-gray-500 font-semibold block text-[11px]">
+                        {spec.label}
+                      </span>
+                      <span className="font-bold text-gray-900 break-words">
+                        {spec.value}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </div>
 

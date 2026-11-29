@@ -8,7 +8,7 @@ export interface Product {
   category: string;
   inStock: boolean;
   description?: string;
-  specifications?: Record<string, string>;
+  specifications?: Record<string, string> | Array<{ label: string; value: string }>;
   features?: string[];
 }
 
