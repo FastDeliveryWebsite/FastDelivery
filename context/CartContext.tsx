@@ -4,7 +4,6 @@ import React, { createContext, useContext, useState, useMemo, useRef, useEffect 
 import { Sparkles, X } from "lucide-react";
 import { Product } from "@/data/mockData";
 import { CartItem } from "@/components/CartDrawer";
-import { useAuth } from "./AuthContext";
 
 const CART_STORAGE_KEY = "fast_delivery_cart_items_v1";
 
@@ -35,7 +34,6 @@ interface CartContextType {
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const auth = useAuth();
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -105,13 +103,6 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const addToCart = (product: Product) => {
-    if (!auth.isAuthenticated) {
-      auth.openAuthPrompt(
-        "Please register or log in first to add items to your cart and start shopping!"
-      );
-      return;
-    }
-
     setCartItems((prev) => {
       const existing = prev.find((item) => item.product.id === product.id);
       if (existing) {
@@ -142,12 +133,6 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const openCart = () => {
-    if (!auth.isAuthenticated) {
-      auth.openAuthPrompt(
-        "Please register or log in first to view your cart and start shopping!"
-      );
-      return;
-    }
     setIsCartOpen(true);
   };
 
@@ -157,12 +142,6 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const closeOrderModal = () => setIsOrderModalOpen(false);
 
   const proceedToCheckout = () => {
-    if (!auth.isAuthenticated) {
-      auth.openAuthPrompt(
-        "Please register or log in first to checkout and place your order!"
-      );
-      return;
-    }
     setIsOrderModalOpen(false);
   };
 

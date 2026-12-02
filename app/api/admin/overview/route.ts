@@ -37,28 +37,11 @@ export async function GET() {
         o.status === "Out for Delivery"
     ).length;
 
-    // 5. Fetch Active Customers from users table
-    let customerCount = 0;
-    try {
-      const { count, error: userError } = await supabaseAdmin
-        .from("users")
-        .select("id", { count: "exact", head: true });
-
-      if (!userError && typeof count === "number") {
-        customerCount = count;
-      } else {
-        // Fallback: count distinct customer emails from orders
-        const distinctEmails = new Set(
-          orderList.map((o) => o.customer_email || o.customer_phone).filter(Boolean)
-        );
-        customerCount = distinctEmails.size;
-      }
-    } catch {
-      const distinctEmails = new Set(
-        orderList.map((o) => o.customer_email || o.customer_phone).filter(Boolean)
-      );
-      customerCount = distinctEmails.size;
-    }
+    // 5. Count Active Customers from placed orders
+    const distinctCustomers = new Set(
+      orderList.map((o) => o.customer_phone || o.customer_email).filter(Boolean)
+    );
+    const customerCount = distinctCustomers.size;
 
     // 6. Fetch Active Products count
     let productCount = 0;

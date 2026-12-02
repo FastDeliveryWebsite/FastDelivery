@@ -23,6 +23,7 @@ import {
   ChevronRight,
   Loader2,
   ExternalLink,
+  Trash2,
 } from "lucide-react";
 
 export interface OrderItem {
@@ -98,6 +99,7 @@ export const OrderManagement: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>("ALL");
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
   const [actionErrorMsg, setActionErrorMsg] = useState<string | null>(null);
 
@@ -111,9 +113,9 @@ export const OrderManagement: React.FC = () => {
     }));
   };
 
-  // Dynamic Pagination State (When order is 2 or more, pagination displays)
+  // Dynamic Pagination State (4 orders per page)
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const ORDERS_PER_PAGE = 2;
+  const ORDERS_PER_PAGE = 4;
 
   // Fetch orders from API
   const fetchOrders = async () => {
@@ -168,6 +170,41 @@ export const OrderManagement: React.FC = () => {
     }
   };
 
+  // Delete Order handler
+  const handleDeleteOrder = async (order: AdminOrder) => {
+    const orderTarget = order.id || order.order_number;
+    const orderLabel = order.order_number || order.id;
+
+    if (!window.confirm(`Are you sure you want to permanently delete order #${orderLabel}?`)) {
+      return;
+    }
+
+    setDeletingOrderId(order.id);
+    setActionSuccessMsg(null);
+    setActionErrorMsg(null);
+
+    try {
+      const res = await fetch(`/api/admin/orders/${orderTarget}`, {
+        method: "DELETE",
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setOrders((prev) =>
+          prev.filter((o) => o.id !== order.id && o.order_number !== order.order_number)
+        );
+        setActionSuccessMsg(`Order #${orderLabel} deleted successfully.`);
+        setTimeout(() => setActionSuccessMsg(null), 3000);
+      } else {
+        setActionErrorMsg(data.message || "Failed to delete order.");
+      }
+    } catch {
+      setActionErrorMsg("Network error deleting order.");
+    } finally {
+      setDeletingOrderId(null);
+    }
+  };
+
   // Filter orders
   const filteredOrders = orders.filter((order) => {
     const matchesSearch =
@@ -191,6 +228,12 @@ export const OrderManagement: React.FC = () => {
   const startIndex = (currentPage - 1) * ORDERS_PER_PAGE;
   const endIndex = Math.min(startIndex + ORDERS_PER_PAGE, filteredOrders.length);
   const currentOrders = filteredOrders.slice(startIndex, endIndex);
+
+  useEffect(() => {
+    if (totalPages > 0 && currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [totalPages, currentPage]);
 
   // Analytics Stats
   const totalCount = orders.length;
@@ -372,6 +415,7 @@ export const OrderManagement: React.FC = () => {
         <div className="space-y-4">
           {currentOrders.map((order) => {
             const isUpdating = updatingOrderId === order.id;
+            const isDeleting = deletingOrderId === order.id;
             const isExpanded = !!expandedOrders[order.id];
 
             return (
@@ -472,6 +516,22 @@ export const OrderManagement: React.FC = () => {
                           isExpanded ? "rotate-180" : ""
                         }`}
                       />
+                    </button>
+
+                    {/* Delete Order Button */}
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteOrder(order)}
+                      disabled={isUpdating || isDeleting}
+                      className="flex items-center justify-center p-2 rounded-xl text-xs font-bold border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700 transition-all cursor-pointer disabled:opacity-50"
+                      title="Delete Order"
+                      aria-label="Delete Order"
+                    >
+                      {isDeleting ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-4 h-4" />
+                      )}
                     </button>
                   </div>
                 </div>
@@ -672,7 +732,7 @@ export const OrderManagement: React.FC = () => {
             );
           })}
 
-          {/* Dynamic Pagination Controls (Displays when orders are 2 or more) */}
+          {/* Dynamic Pagination Controls (Displays when filtered orders exceed 4 per page) */}
           {totalPages > 1 && (
             <div className="bg-white p-4 rounded-3xl border border-gray-200/90 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3 text-xs mt-4">
               <p className="text-gray-500 font-medium">

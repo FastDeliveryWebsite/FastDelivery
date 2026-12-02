@@ -229,9 +229,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
               )}
             </div>
             <div className="flex items-center gap-1.5 pt-1 text-xs text-gray-400 font-normal">
-              <span className="font-semibold text-purple-600">Registered Users</span>
+              <span className="font-semibold text-purple-600">Unique Customers</span>
               <span>&bull;</span>
-              <span>Local Accounts</span>
+              <span>From Orders</span>
             </div>
           </div>
         </div>

@@ -76,3 +76,53 @@ export async function PATCH(
     );
   }
 }
+
+// DELETE: Permanently delete an order
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    if (!id) {
+      return NextResponse.json(
+        { success: false, message: "Order ID is required." },
+        { status: 400 }
+      );
+    }
+
+    let query = supabaseAdmin.from("orders").delete();
+    if (id.startsWith("FD-")) {
+      query = query.eq("order_number", id);
+    } else {
+      query = query.eq("id", id);
+    }
+
+    const { data, error } = await query.select();
+
+    if (error) {
+      console.error("Order delete error:", error);
+      return NextResponse.json(
+        { success: false, message: error.message },
+        { status: 500 }
+      );
+    }
+
+    if (!data || data.length === 0) {
+      return NextResponse.json(
+        { success: false, message: "Order not found." },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: "Order deleted successfully.",
+    });
+  } catch (err: any) {
+    return NextResponse.json(
+      { success: false, message: err.message },
+      { status: 500 }
+    );
+  }
+}

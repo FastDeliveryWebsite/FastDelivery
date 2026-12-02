@@ -1,10 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { Logo } from "@/components/Logo";
 import {
@@ -12,10 +10,7 @@ import {
   ArrowRight,
   CheckCircle2,
   AlertCircle,
-  Truck,
   MapPin,
-  Phone,
-  User,
   ShieldCheck,
   CreditCard,
   Banknote,
@@ -26,16 +21,14 @@ import {
 } from "lucide-react";
 
 export const CheckoutForm: React.FC = () => {
-  const router = useRouter();
-  const { user, isAuthenticated, openAuthPrompt } = useAuth();
   const cart = useCart();
 
   // Delivery & Contact Fields
-  const [customerName, setCustomerName] = useState(user?.name || "");
-  const [customerPhone, setCustomerPhone] = useState(user?.phone || "");
-  const [deliveryAddress, setDeliveryAddress] = useState(user?.address || "");
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
   const [landmark, setLandmark] = useState("");
-  const [pincode, setPincode] = useState(user?.pincode || "276121");
+  const [pincode, setPincode] = useState("276121");
   const [deliveryNotes, setDeliveryNotes] = useState("");
 
   // Payment Method: "cod" | "online"
@@ -46,16 +39,6 @@ export const CheckoutForm: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [placedOrder, setPlacedOrder] = useState<any | null>(null);
-
-  // Sync profile details if available
-  useEffect(() => {
-    if (user) {
-      if (user.name && !customerName) setCustomerName(user.name);
-      if (user.phone && !customerPhone) setCustomerPhone(user.phone);
-      if (user.address && !deliveryAddress) setDeliveryAddress(user.address);
-      if (user.pincode && !pincode) setPincode(user.pincode);
-    }
-  }, [user]);
 
   // Order Totals Math (Pure product price only)
   const subtotal = cart.cartItems.reduce(
@@ -80,11 +63,6 @@ export const CheckoutForm: React.FC = () => {
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
-
-    if (!isAuthenticated) {
-      openAuthPrompt("Please register or log in first to confirm and place your order.");
-      return;
-    }
 
     if (cart.cartItems.length === 0) {
       setErrorMessage("Your shopping cart is empty. Please add items to proceed.");
@@ -115,7 +93,7 @@ export const CheckoutForm: React.FC = () => {
     try {
       const orderPayload = {
         customer_name: customerName.trim(),
-        customer_email: user?.email || "customer@fastdelivery.in",
+        customer_email: "customer@fastdelivery.in",
         customer_phone: customerPhone.trim(),
         delivery_address: deliveryAddress.trim(),
         landmark: landmark.trim() || null,
@@ -133,7 +111,6 @@ export const CheckoutForm: React.FC = () => {
 
       const data = await res.json();
       if (res.ok && data.success) {
-        // Save order locally for user dashboard instant display
         const createdOrder = data.order || {
           id: `FD-${Math.floor(10000 + Math.random() * 90000)}`,
           date: "Today",
@@ -150,19 +127,6 @@ export const CheckoutForm: React.FC = () => {
           totalAmount,
           deliveryAddress: deliveryAddress.trim(),
         };
-
-        if (user?.id) {
-          try {
-            const existingRaw = localStorage.getItem(`fd_orders_${user.id}`);
-            const existing = existingRaw ? JSON.parse(existingRaw) : [];
-            localStorage.setItem(
-              `fd_orders_${user.id}`,
-              JSON.stringify([createdOrder, ...existing])
-            );
-          } catch {
-            // Ignore storage warning
-          }
-        }
 
         // Clear cart
         cart.orderSuccess();
@@ -219,18 +183,18 @@ export const CheckoutForm: React.FC = () => {
 
           <div className="space-y-2.5 pt-2">
             <Link
-              href="/dashboard"
+              href="/category"
               className="w-full inline-flex items-center justify-center gap-2 bg-brand-red hover:bg-brand-red-hover active:scale-98 text-white font-bold text-sm sm:text-base py-3.5 px-6 rounded-2xl shadow-sm transition-all cursor-pointer"
             >
-              <span>View Order in Dashboard & Track Delivery</span>
+              <span>Continue Shopping</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
 
             <Link
-              href="/category"
+              href="/"
               className="w-full inline-flex items-center justify-center text-xs font-semibold text-gray-500 hover:text-gray-800 py-2 transition-colors cursor-pointer"
             >
-              ← Back to Shopping
+              ← Back to Home
             </Link>
           </div>
         </div>

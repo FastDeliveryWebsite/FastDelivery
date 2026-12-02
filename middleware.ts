@@ -1,10 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  verifyAdminToken,
-  ADMIN_COOKIE_NAME,
-  verifyUserToken,
-  USER_COOKIE_NAME,
-} from "./lib/auth";
+import { verifyAdminToken, ADMIN_COOKIE_NAME } from "./lib/auth";
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -57,26 +52,6 @@ export async function middleware(req: NextRequest) {
     }
   }
 
-  // 3. User Authentication Routes
-  const userToken = req.cookies.get(USER_COOKIE_NAME)?.value;
-  const user = userToken ? await verifyUserToken(userToken) : null;
-
-  // A. Protect /dashboard (and subpaths) -> require user authentication
-  if (pathname === "/dashboard" || pathname.startsWith("/dashboard/")) {
-    if (!user) {
-      const loginUrl = new URL("/login", req.url);
-      loginUrl.searchParams.set("redirect", pathname);
-      return NextResponse.redirect(loginUrl);
-    }
-  }
-
-  // B. If user is already logged in and visits /login or /register -> redirect to /dashboard
-  if (pathname === "/login" || pathname === "/register") {
-    if (user) {
-      return NextResponse.redirect(new URL("/dashboard", req.url));
-    }
-  }
-
   return NextResponse.next();
 }
 
@@ -84,8 +59,5 @@ export const config = {
   matcher: [
     "/admin/:path*",
     "/api/admin/:path*",
-    "/dashboard/:path*",
-    "/login",
-    "/register",
   ],
 };
