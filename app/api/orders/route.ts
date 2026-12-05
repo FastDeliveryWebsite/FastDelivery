@@ -1,9 +1,68 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { USER_COOKIE_NAME, verifyUserToken, signUserToken } from "@/lib/auth";
+import { normalizePhone } from "@/lib/phone";
+import { findOrCreateUserByPhone } from "@/lib/mobileUser";
 
 export const dynamic = "force-dynamic";
 
-// POST: Place a new order into Supabase DB
+// GET: Fetch orders strictly belonging to the logged-in mobile user
+export async function GET(req: NextRequest) {
+  try {
+    const token = req.cookies.get(USER_COOKIE_NAME)?.value;
+    if (!token) {
+      return NextResponse.json(
+        { success: false, message: "Please enter your mobile number first.", orders: [] },
+        { status: 401 }
+      );
+    }
+
+    const payload = await verifyUserToken(token);
+    if (!payload?.id || !payload?.phone) {
+      return NextResponse.json(
+        { success: false, message: "Session expired. Please enter your mobile number again.", orders: [] },
+        { status: 401 }
+      );
+    }
+
+    const { normalized } = normalizePhone(payload.phone);
+
+    // Query strictly by this user's unique ID or their exact normalized mobile number
+    const { data, error } = await supabaseAdmin
+      .from("orders")
+      .select("*")
+      .or(`user_id.eq.${payload.id},customer_phone.eq.${normalized}`)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.warn("User orders fetch warning:", error.message);
+      return NextResponse.json({
+        success: true,
+        orders: [],
+        tablePending: error.code === "PGRST205",
+      });
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        orders: data || [],
+      },
+      {
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+        },
+      }
+    );
+  } catch (err: any) {
+    return NextResponse.json(
+      { success: false, message: err.message, orders: [] },
+      { status: 500 }
+    );
+  }
+}
+
+// POST: Place a new order into Supabase DB (no login required, automatically links to unique mobile user)
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -21,20 +80,36 @@ export async function POST(req: NextRequest) {
 
     // Validation
     if (!customer_name || !customer_name.trim()) {
-      return NextResponse.json({ success: false, message: "Customer full name is required." }, { status: 400 });
+      return NextResponse.json(
+        { success: false, message: "Customer full name is required." },
+        { status: 400 }
+      );
     }
 
-    if (!customer_phone || !customer_phone.trim()) {
-      return NextResponse.json({ success: false, message: "Contact mobile number is required for delivery." }, { status: 400 });
+    const { valid: isPhoneValid, normalized: normalizedPhone } = normalizePhone(customer_phone);
+    if (!isPhoneValid) {
+      return NextResponse.json(
+        { success: false, message: "Please enter a valid 10-digit mobile number for delivery." },
+        { status: 400 }
+      );
     }
 
     if (!delivery_address || !delivery_address.trim()) {
-      return NextResponse.json({ success: false, message: "Complete delivery address is required." }, { status: 400 });
+      return NextResponse.json(
+        { success: false, message: "Complete delivery address is required." },
+        { status: 400 }
+      );
     }
 
     if (!Array.isArray(items) || items.length === 0) {
-      return NextResponse.json({ success: false, message: "Cart cannot be empty. Please add items to order." }, { status: 400 });
+      return NextResponse.json(
+        { success: false, message: "Cart cannot be empty. Please add items to order." },
+        { status: 400 }
+      );
     }
+
+    // Ensure unique user record exists for this mobile number so user_id never mismatches
+    const { user: mobileUser } = await findOrCreateUserByPhone(normalizedPhone);
 
     // Calculate subtotal
     const subtotal = items.reduce((sum: number, item: any) => {
@@ -64,10 +139,10 @@ export async function POST(req: NextRequest) {
 
     const newOrderPayload = {
       order_number,
-      user_id: null,
+      user_id: mobileUser?.id || null,
       customer_name: customer_name.trim(),
-      customer_email: customer_email?.trim() || "customer@fastdelivery.in",
-      customer_phone: customer_phone.trim(),
+      customer_email: customer_email?.trim() || `${normalizedPhone}@fastdelivery.in`,
+      customer_phone: normalizedPhone,
       delivery_address: delivery_address.trim(),
       landmark: landmark ? landmark.trim() : null,
       pincode: pincode ? pincode.trim() : "276121",
@@ -92,7 +167,6 @@ export async function POST(req: NextRequest) {
 
     if (error) {
       console.error("Error inserting order to Supabase:", error);
-      // If table doesn't exist yet, return success with generated order object so client can store locally
       if (error.code === "PGRST205") {
         return NextResponse.json({
           success: true,
@@ -108,11 +182,33 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       message: "Order placed successfully!",
       order: data,
     });
+
+    // If user isn't currently signed in, automatically sign them in for this mobile number
+    // so clicking "Track Order" on the confirmation screen works immediately
+    const existingToken = req.cookies.get(USER_COOKIE_NAME)?.value;
+    if (!existingToken && mobileUser) {
+      const token = await signUserToken({
+        id: mobileUser.id,
+        phone: mobileUser.phone,
+        role: "customer",
+      });
+      response.cookies.set({
+        name: USER_COOKIE_NAME,
+        value: token,
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 24 * 30,
+      });
+    }
+
+    return response;
   } catch (err: any) {
     return NextResponse.json(
       { success: false, message: err.message || "Failed to place order." },

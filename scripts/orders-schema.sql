@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS public.orders (
 
 -- 2. Fast Lookup Indexes
 CREATE INDEX IF NOT EXISTS idx_orders_user_id ON public.orders(user_id);
+CREATE INDEX IF NOT EXISTS idx_orders_customer_phone ON public.orders(customer_phone);
 CREATE INDEX IF NOT EXISTS idx_orders_customer_email ON public.orders(customer_email);
 CREATE INDEX IF NOT EXISTS idx_orders_order_number ON public.orders(order_number);
 

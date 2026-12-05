@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
+import { normalizePhone } from "@/lib/phone";
 import { Logo } from "@/components/Logo";
 import {
   ShoppingBag,
@@ -22,14 +24,21 @@ import {
 
 export const CheckoutForm: React.FC = () => {
   const cart = useCart();
+  const { user, refreshUser } = useAuth();
 
   // Delivery & Contact Fields
   const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
+  const [customerPhone, setCustomerPhone] = useState(user?.phone || "");
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [landmark, setLandmark] = useState("");
   const [pincode, setPincode] = useState("276121");
   const [deliveryNotes, setDeliveryNotes] = useState("");
+
+  useEffect(() => {
+    if (user?.phone && !customerPhone) {
+      setCustomerPhone(user.phone);
+    }
+  }, [user?.phone, customerPhone]);
 
   // Payment Method: "cod" | "online"
   const [paymentMethod, setPaymentMethod] = useState<"cod" | "online">("cod");
@@ -74,7 +83,8 @@ export const CheckoutForm: React.FC = () => {
       return;
     }
 
-    if (!customerPhone.trim() || customerPhone.trim().length < 10) {
+    const { valid: isPhoneValid, normalized: normalizedPhone } = normalizePhone(customerPhone);
+    if (!isPhoneValid) {
       setErrorMessage("Please enter a valid 10-digit mobile number for delivery coordination.");
       return;
     }
@@ -93,8 +103,8 @@ export const CheckoutForm: React.FC = () => {
     try {
       const orderPayload = {
         customer_name: customerName.trim(),
-        customer_email: "customer@fastdelivery.in",
-        customer_phone: customerPhone.trim(),
+        customer_email: `${normalizedPhone}@fastdelivery.in`,
+        customer_phone: normalizedPhone,
         delivery_address: deliveryAddress.trim(),
         landmark: landmark.trim() || null,
         pincode: pincode.trim() || "276121",
@@ -128,8 +138,9 @@ export const CheckoutForm: React.FC = () => {
           deliveryAddress: deliveryAddress.trim(),
         };
 
-        // Clear cart
+        // Clear cart and sync mobile session
         cart.orderSuccess();
+        await refreshUser();
         setPlacedOrder(createdOrder);
       } else {
         setErrorMessage(data.message || "Failed to place order. Please try again.");
@@ -183,18 +194,18 @@ export const CheckoutForm: React.FC = () => {
 
           <div className="space-y-2.5 pt-2">
             <Link
-              href="/category"
+              href="/dashboard"
               className="w-full inline-flex items-center justify-center gap-2 bg-brand-red hover:bg-brand-red-hover active:scale-98 text-white font-bold text-sm sm:text-base py-3.5 px-6 rounded-2xl shadow-sm transition-all cursor-pointer"
             >
-              <span>Continue Shopping</span>
+              <span>Track Order in My Orders</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
 
             <Link
-              href="/"
+              href="/category"
               className="w-full inline-flex items-center justify-center text-xs font-semibold text-gray-500 hover:text-gray-800 py-2 transition-colors cursor-pointer"
             >
-              ← Back to Home
+              Continue Shopping
             </Link>
           </div>
         </div>
